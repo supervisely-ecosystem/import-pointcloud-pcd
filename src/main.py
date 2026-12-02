@@ -21,6 +21,9 @@ logger.info(
     },
 )
 
+if not g.INPUT_PATH:
+    raise Exception("No input selected: select a Team Files folder or upload PCD files.")
+
 dir_info = g.api.file.list(g.TEAM_ID, g.INPUT_PATH)
 
 if len(dir_info) == 0:
