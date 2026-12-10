@@ -113,6 +113,7 @@ def main():
                     dataset_name=dataset_info.name,
                     progress_bar=progress_bar,
                     pointclouds_infos=pointclouds_infos,
+                    pcd_paths=pcd_paths,
                     pcd_rel_images_paths=pcd_rel_images_paths,
                     pcd_rel_images_meta_paths=pcd_rel_images_meta_paths,
                 )
