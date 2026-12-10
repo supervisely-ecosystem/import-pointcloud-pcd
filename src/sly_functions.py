@@ -93,7 +93,7 @@ def get_datasets_items_map(dir_info: list, storage_dir) -> tuple:
         if g.IS_ON_AGENT:
             agent_id, remote_file_path = g.api.file.parse_agent_id_and_path(remote_file_path)
         full_path_file = f"{storage_dir}{remote_file_path}"
-        file_ext = get_file_ext(full_path_file)
+        file_ext = get_file_ext(full_path_file).lower()  # .Pcd / .PCD / .JPG are valid too
         if file_ext not in g.ALLOWED_POINTCLOUD_EXTENSIONS:
             if file_ext not in SUPPORTED_IMG_EXTS and file_ext != ".json":
                 sly.logger.warn(
