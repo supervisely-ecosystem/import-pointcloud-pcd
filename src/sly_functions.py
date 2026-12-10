@@ -190,54 +190,71 @@ def upload_pointclouds(
     return all_pointclouds_infos
 
 
+def get_related_image_name(rimg_path: str, pcd_path: str, pcd_name: str) -> str:
+    """Name of a related image in the dataset: its own file name.
+
+    Names are unique across the dataset (point clouds and related images alike), so the image
+    must not take its point cloud's name. If the point cloud was renamed on upload (duplicate
+    name), the image's leading point cloud name is renamed the same way.
+    """
+    img_name = os.path.basename(rimg_path)
+    src_stem = get_file_name(pcd_path)
+    dst_stem = get_file_name(pcd_name)
+    if src_stem != dst_stem and img_name.startswith(f"{src_stem}."):
+        img_name = f"{dst_stem}{img_name[len(src_stem):]}"
+    return img_name
+
+
+def get_related_image_meta(meta_path: str) -> dict:
+    """Camera meta (deviceId, sensorsData, ...) from the related image's json file.
+
+    Accepts the Supervisely format ({"name": ..., "meta": {...}}) and a bare meta dict.
+    """
+    meta_json = load_json_file(meta_path)
+    if isinstance(meta_json.get(ApiField.META), dict):
+        return meta_json[ApiField.META]
+    return meta_json
+
+
 def upload_related_images(
     api: sly.Api,
     dataset_name: str,
     progress_bar: SlyTqdm,
     pointclouds_infos: list,
+    pcd_paths: list,
     pcd_rel_images_paths: list,
     pcd_rel_images_meta_paths: list,
 ) -> None:
     """Upload related images to corresponding pointclouds in project."""
-    pointclouds_ids = [pointcloud_info.id for pointcloud_info in pointclouds_infos]
-    pointclouds_names = [pointcloud_info.name for pointcloud_info in pointclouds_infos]
+    items = [
+        (pcd_info, pcd_path, rimg_path, meta_path)
+        for pcd_info, pcd_path, rimg_path, meta_path in zip(
+            pointclouds_infos, pcd_paths, pcd_rel_images_paths, pcd_rel_images_meta_paths
+        )
+        if rimg_path is not None and meta_path is not None
+    ]
+    if len(items) == 0:
+        return
 
-    batch_size = 10 if len(pointclouds_ids) >= 10 else len(pointclouds_ids)
-    for (
-        batch_rel_images_paths,
-        batch_pointclouds_ids,
-        pointclouds_names,
-        batch_rel_images_meta_paths,
-    ) in progress_bar(
-        zip(
-            sly.batched(seq=pcd_rel_images_paths, batch_size=batch_size),
-            sly.batched(seq=pointclouds_ids, batch_size=batch_size),
-            sly.batched(seq=pointclouds_names, batch_size=batch_size),
-            sly.batched(seq=pcd_rel_images_meta_paths, batch_size=batch_size),
-        ),
-        total=len(pcd_rel_images_paths) // batch_size,
+    batch_size = 10
+    for batch in progress_bar(
+        sly.batched(seq=items, batch_size=batch_size),
+        total=(len(items) + batch_size - 1) // batch_size,
         message="Dataset: {!r} related images".format(dataset_name),
     ):
         images_infos = []
-        for rimg_path, pcd_id, pcd_name, meta_path in zip(
-            batch_rel_images_paths,
-            batch_pointclouds_ids,
-            pointclouds_names,
-            batch_rel_images_meta_paths,
-        ):
-            if rimg_path is not None or meta_path is not None:
-                img_hash = api.pointcloud.upload_related_image(rimg_path)
-                if isinstance(img_hash, list):
-                    img_hash = img_hash[0]
-                img_meta = load_json_file(meta_path)
+        for pcd_info, pcd_path, rimg_path, meta_path in batch:
+            img_hash = api.pointcloud.upload_related_image(rimg_path)
+            if isinstance(img_hash, list):
+                img_hash = img_hash[0]
 
-                image_info = {
-                    ApiField.ENTITY_ID: pcd_id,
-                    ApiField.NAME: pcd_name,
-                    ApiField.HASH: img_hash,
-                    ApiField.META: img_meta,
-                }
-                images_infos.append(image_info)
+            image_info = {
+                ApiField.ENTITY_ID: pcd_info.id,
+                ApiField.NAME: get_related_image_name(rimg_path, pcd_path, pcd_info.name),
+                ApiField.HASH: img_hash,
+                ApiField.META: get_related_image_meta(meta_path),
+            }
+            images_infos.append(image_info)
 
         api.pointcloud.add_related_images(images_infos)
 
